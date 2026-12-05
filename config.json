@@ -341,5 +341,23 @@
       7,
       17
     ]
+  },
+  "recipes": {
+    "enabled": true,
+    "weekdays": [
+      1,
+      4
+    ],
+    "hour": 18,
+    "latest_hour": 22,
+    "file": "recipes.json",
+    "prep_if_off_hours": 12
+  },
+  "toasts": {
+    "enabled": true,
+    "weekday": 5,
+    "hour": 17,
+    "latest_hour": 22,
+    "file": "toasts.json"
   }
 }

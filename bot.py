@@ -14,7 +14,7 @@
   CHAT_ID        — куди публікувати: @назва_каналу, або ваш числовий ID для тестів
   ALERTS_TOKEN   — токен alerts.in.ua (необов'язково: без нього блок тривог пропускається)
   DRY_RUN=1      — нічого не надсилати, лише надрукувати пост у лог
-  FORCE=morning|weekly|air|news|cinema|fuel|outages|jokes|traffic|laws|report — примусово зібрати пост зараз (для перевірки)
+  FORCE=morning|weekly|air|news|cinema|fuel|outages|jokes|recipes|toasts|traffic|laws|report — примусово зібрати пост зараз (для перевірки)
   ADMIN_CHAT_ID  — ваш особистий чат: сповіщення про збої та щоденний звіт
   BIRTHDAYS      — дні народження для календаря (JSON, див. build_calendar)
 """
@@ -139,9 +139,9 @@ def send_photo(png: bytes, caption: str, name: str = "calendar_preview.png") -> 
         raise RuntimeError(f"Telegram помилка {r.status_code}: {r.text[:300]}")
 
 
-def send(text: str) -> None:
+def send(text: str, silent: bool = False) -> None:
     if DRY_RUN:
-        print("──── DRY RUN: пост ────")
+        print("──── DRY RUN: пост" + (" (без звуку)" if silent else "") + " ────")
         print(text)
         print("──────────────────────")
         return
@@ -150,7 +150,7 @@ def send(text: str) -> None:
     r = HTTP.post(
         f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
         data={"chat_id": CHAT_ID, "text": text, "parse_mode": "HTML",
-              "disable_web_page_preview": "true"},
+              "disable_web_page_preview": "true", "disable_notification": "true" if silent else "false"},
         timeout=TIMEOUT,
     )
     if not r.ok:
@@ -1292,6 +1292,85 @@ def run_traffic(state: dict, now: datetime) -> None:
     print("✓ дорога")
 
 
+
+# ───────────────────────────── кухня без світла ─────────────────────────────
+# Рецепти — у recipes.json, по черзі без повторів (коли закінчаться — рубрика мовчить).
+# Якщо завтра довго без світла — беремо рецепт «поки є світло» (cat: prep) з поясненням.
+# Взимку частіше гаряче: газ і термос. Пости — без звуку.
+
+REC_CAT = {"gas": "🔥 на газовій плитці", "thermos": "🫙 у термосі, без плити", "nocook": "🥗 без готування",
+           "prep": "⚡ поки є світло", "nofridge": "🧊 без холодильника", "station": "🔋 на зарядній станції"}
+
+
+def _max_off_hours(day_iso: str) -> float:
+    raw = OUT_RAW.get(day_iso) or {}
+    w = {"no": 1, "first": .5, "second": .5}
+    return max((sum(w.get(v, 0) for v in h.values()) for h in raw.values()), default=0)
+
+
+def pick_recipe(state: dict, now: datetime) -> tuple[dict | None, str]:
+    recs = json.loads((BASE / CFG["recipes"].get("file", "recipes.json")).read_text(encoding="utf-8"))
+    used = set(state.get("recipes_used") or [])
+    avail = [r for r in recs if r["id"] not in used]
+    if not avail:
+        return None, ""
+    tomorrow = (now.date() + timedelta(days=1)).isoformat()
+    off = _max_off_hours(tomorrow)
+    if off >= CFG["recipes"].get("prep_if_off_hours", 12):
+        prep = [r for r in avail if r["cat"] == "prep"]
+        if prep:
+            return prep[0], f"Завтра до {off:g} год без світла — ось що приготувати заздалегідь, поки воно є."
+    if now.month in (11, 12, 1, 2, 3) and not state.get("last_recipe_hot"):   # взимку — через раз гаряче
+        hot = [r for r in avail if r["cat"] in ("gas", "thermos")]
+        if hot:
+            return hot[0], ""
+    return avail[0], ""
+
+
+def build_recipe(r: dict, lead: str = "") -> str:
+    steps = "\n".join(f"{i}. {esc(t)}" for i, t in enumerate(r["steps"], 1))
+    return (f"🍲 <b>Кухня без світла</b>\n"
+            + (f"<i>{esc(lead)}</i>\n" if lead else "")
+            + f"\n<b>{esc(r['title'])}</b> · {REC_CAT.get(r['cat'], '')}\n\n"
+            f"⏱ {esc(r['time'])}\n🧺 {esc(r['ingredients'])}\n\n{steps}\n\n💡 {esc(r['tip'])}")
+
+
+def run_recipes(state: dict, now: datetime) -> None:
+    r, lead = pick_recipe(state, now)
+    if not r:
+        print("· рецепти закінчились — допишіть нові в recipes.json")
+        return
+    send(build_recipe(r, lead), silent=True)
+    if not FORCE:
+        state["recipes_used"] = sorted(set(state.get("recipes_used") or []) | {r["id"]})
+        state["last_recipe"] = now.date().isoformat()
+        state["last_recipe_hot"] = r["cat"] in ("gas", "thermos")
+        if not DRY_RUN:
+            mark_posted(state, "рецепт", now)
+    print(f"✓ рецепт №{r['id']}")
+
+
+
+# ───────────────────────────── тост вихідного дня ─────────────────────────────
+# Тости — у toasts.json, по черзі без повторів; щосуботи, без звуку. Закінчились — рубрика мовчить.
+
+def run_toasts(state: dict, now: datetime) -> None:
+    toasts = json.loads((BASE / CFG["toasts"].get("file", "toasts.json")).read_text(encoding="utf-8"))
+    used = set(state.get("toasts_used") or [])
+    avail = [t for t in toasts if t["id"] not in used]
+    if not avail:
+        print("· тости закінчились — допишіть нові в toasts.json")
+        return
+    t = avail[0]
+    send(f"🥂 <b>Тост вихідного дня</b>\n\n{esc(t['text'])}\n\n<i>Гарних вихідних, громадо!</i>", silent=True)
+    if not FORCE:
+        state["toasts_used"] = sorted(used | {t["id"]})
+        state["last_toast"] = now.date().isoformat()
+        if not DRY_RUN:
+            mark_posted(state, "тост", now)
+    print(f"✓ тост №{t['id']}")
+
+
 # ───────────────────── укази й постанови ─────────────────────
 
 def _walk_records(obj, out):
@@ -1665,6 +1744,30 @@ def main() -> int:
         except Exception as e:
             errors += 1
             err("дорога", e)
+
+    # 6г. Кухня без світла (після графіків — щоб знати, скільки завтра без світла)
+    rc_ = CFG.get("recipes", {})
+    due = (not FORCE and rc_.get("enabled") and now.weekday() in rc_.get("weekdays", [])
+           and rc_["hour"] <= now.hour < rc_.get("latest_hour", 22) and state.get("last_recipe") != today)
+    if FORCE == "recipes" or due:
+        try:
+            if not OUT_RAW and CFG.get("outages", {}).get("enabled"):
+                safe(get_outages, CFG["outages"], now)          # підтягнути графік на завтра
+            run_recipes(state, now)
+        except Exception as e:
+            errors += 1
+            err("рецепт", e)
+
+    # 6д. Тост вихідного дня (субота)
+    tc_ = CFG.get("toasts", {})
+    due = (not FORCE and tc_.get("enabled") and now.weekday() == tc_.get("weekday", 5)
+           and tc_["hour"] <= now.hour < tc_.get("latest_hour", 22) and state.get("last_toast") != today)
+    if FORCE == "toasts" or due:
+        try:
+            run_toasts(state, now)
+        except Exception as e:
+            errors += 1
+            err("тост", e)
 
     # 7. Укази й постанови (щотижневий дайджест)
     lc = CFG.get("laws", {})
