@@ -1176,12 +1176,28 @@ def run_outages(state: dict, now: datetime) -> None:
                 send_outages(d, now, days[d.isoformat()], upd)
         return
     st = {k: v for k, v in (state.get("outages") or {}).items() if k >= today.isoformat()}
+    if "outages_morning" not in state and today.isoformat() in st:
+        state["outages_morning"] = today.isoformat()   # перший запуск нової версії: сьогодні графік уже був
     for d in (today, tomorrow):
         key = d.isoformat()
         sched = days.get(key)
         if sched is None:
             continue
         prev = st.get(key)
+        mh = oc.get("morning_hour")
+        if d == today and mh is not None and state.get("outages_morning") != key:
+            # ранковий пост «на сьогодні» — щодня о mh, навіть якщо графік уже був увечері
+            if now.hour < mh:
+                continue                     # до ранку не публікуємо й зміни — усе піде одним ранковим постом
+            state["outages_morning"] = key
+            st[key] = sched
+            if not any(sched.values()):
+                continue                     # сьогодні без відключень — мовчимо
+            send_outages(d, now, sched, upd)
+            if not DRY_RUN:
+                mark_posted(state, "відключення", now)
+            print(f"✓ відключення {key} (ранок)")
+            continue
         if prev is None:
             # графік на завтра публікуємо ввечері; на сьогодні — одразу, якщо ще не публікували
             if d == tomorrow and now.hour < oc.get("tomorrow_hour", 18):

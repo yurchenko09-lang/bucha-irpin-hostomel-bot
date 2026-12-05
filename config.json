@@ -309,7 +309,8 @@
     "tomorrow_hour": 18,
     "changes": true,
     "image": true,
-    "caption": "short"
+    "caption": "short",
+    "morning_hour": 7
   },
   "jokes": {
     "enabled": true,
