@@ -1099,23 +1099,47 @@ OUT_RAW: dict = {}          # сирі дані по годинах (для ка
 
 
 def find_outage_file(old_url: str) -> str:
-    """Знайти файл Київської області в data/ репозиторію outage-data-ua (після перейменування)."""
-    m = re.search(r"githubusercontent\.com/([^/]+)/([^/]+)/([^/]+)/(.*)/[^/]+$", old_url)
-    owner, repo, branch, folder = m.groups()
-    r = HTTP.get(f"https://api.github.com/repos/{owner}/{repo}/contents/{folder}", params={"ref": branch},
-                 headers={"Accept": "application/vnd.github+json"}, timeout=TIMEOUT)
-    r.raise_for_status()
-    names = [f["name"] for f in r.json() if f.get("type") == "file"]
-    print(f"[відключення] файли в {folder}/: {', '.join(names)}")
-    def score(n):
-        n = n.lower()
-        if not n.endswith(".json") or "kiev" not in n and "kyiv" not in n:
+    """Знайти файл Київської області в репозиторії outage-data-ua після перейменування/переносу.
+    Переглядаємо всі гілки (і підмодуль data, якщо він є) і шукаємо .json з kyiv + region/oblast у шляху."""
+    m = re.search(r"githubusercontent\.com/([^/]+)/([^/]+)/", old_url)
+    owner, repo = m.groups()
+    api = "https://api.github.com/repos"
+    hdr = {"Accept": "application/vnd.github+json"}
+
+    def get(path, **params):
+        r = HTTP.get(f"{api}/{path}", params=params, headers=hdr, timeout=TIMEOUT)
+        print(f"[відключення] GET {path} → {r.status_code}")
+        r.raise_for_status()
+        return r.json()
+
+    info = get(f"{owner}/{repo}")
+    owner, repo = info["full_name"].split("/")             # якщо репозиторій перейменували — GitHub скаже нову назву
+    default = info.get("default_branch", "main")
+    branches = [default] + [b["name"] for b in get(f"{owner}/{repo}/branches", per_page=100) if b["name"] != default]
+    print(f"[відключення] репозиторій {owner}/{repo}, гілки: {', '.join(branches)}")
+    root = get(f"{owner}/{repo}/contents", ref=default)
+    print("[відключення] у корені: " + ", ".join(f"{x['name']}({x['type']})" for x in root))
+    places = [(owner, repo, br) for br in branches]
+    for x in root:                                          # data як підмодуль (окремий репозиторій)
+        if x["type"] == "submodule" and x.get("submodule_git_url"):
+            sm = re.search(r"github\.com[/:]([^/]+)/([^/.]+)", x["submodule_git_url"])
+            if sm:
+                places.insert(0, (sm.group(1), sm.group(2), None))
+    def score(path):
+        n = path.lower()
+        if not n.endswith(".json") or ("kyiv" not in n and "kiev" not in n):
             return -1
-        return 2 * any(w in n for w in ("region", "oblast", "obl", "kyivska", "kyiv-reg", "krem")) - ("city" in n)
-    best = max(names, key=score, default=None)
-    if not best or score(best) < 1:
-        raise RuntimeError(f"не знайшов файл Київщини серед: {', '.join(names)}")
-    return f"https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{folder}/{best}"
+        return 2 * any(w in n for w in ("region", "oblast", "obl", "kyivska", "krem")) - ("city" in n)
+    for o, rp, br in places:
+        if br is None:
+            br = get(f"{o}/{rp}").get("default_branch", "main")
+        tree = get(f"{o}/{rp}/git/trees/{br}", recursive=1).get("tree", [])
+        paths = [t["path"] for t in tree if t.get("type") == "blob"]
+        cand = sorted((p_ for p_ in paths if score(p_) >= 1), key=score, reverse=True)
+        print(f"[відключення] {o}/{rp}@{br}: знайдено {cand[:5]}")
+        if cand:
+            return f"https://raw.githubusercontent.com/{o}/{rp}/{br}/{cand[0]}"
+    raise RuntimeError("файл Київщини не знайдено в жодній гілці")
 
 
 def get_outages(oc: dict, now: datetime) -> tuple[dict, str]:
