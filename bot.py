@@ -1096,72 +1096,32 @@ def _light(v: str) -> str:
 
 
 OUT_RAW: dict = {}          # сирі дані по годинах (для картинки), заповнює get_outages
+OUT_NOTICE: dict = {"text": ""}
 
 
-def find_outage_file(old_url: str) -> str:
-    """Знайти файл Київської області в репозиторії outage-data-ua після перейменування/переносу.
-    Переглядаємо всі гілки (і підмодуль data, якщо він є) і шукаємо .json з kyiv + region/oblast у шляху."""
-    m = re.search(r"githubusercontent\.com/([^/]+)/([^/]+)/", old_url)
-    owner, repo = m.groups()
-    api = "https://api.github.com/repos"
-    hdr = {"Accept": "application/vnd.github+json"}
-
-    def get(path, **params):
-        r = HTTP.get(f"{api}/{path}", params=params, headers=hdr, timeout=TIMEOUT)
-        print(f"[відключення] GET {path} → {r.status_code}")
-        r.raise_for_status()
-        return r.json()
-
-    info = get(f"{owner}/{repo}")
-    owner, repo = info["full_name"].split("/")             # якщо репозиторій перейменували — GitHub скаже нову назву
-    default = info.get("default_branch", "main")
-    branches = [default] + [b["name"] for b in get(f"{owner}/{repo}/branches", per_page=100) if b["name"] != default]
-    print(f"[відключення] репозиторій {owner}/{repo}, гілки: {', '.join(branches)}")
-    root = get(f"{owner}/{repo}/contents", ref=default)
-    print("[відключення] у корені: " + ", ".join(f"{x['name']}({x['type']})" for x in root))
-    places = [(owner, repo, br) for br in branches]
-    for x in root:                                          # data як підмодуль (окремий репозиторій)
-        if x["type"] == "submodule" and x.get("submodule_git_url"):
-            sm = re.search(r"github\.com[/:]([^/]+)/([^/.]+)", x["submodule_git_url"])
-            if sm:
-                places.insert(0, (sm.group(1), sm.group(2), None))
-    def score(path):
-        n = path.lower()
-        if not n.endswith(".json") or ("kyiv" not in n and "kiev" not in n):
-            return -1
-        return 2 * any(w in n for w in ("region", "oblast", "obl", "kyivska", "krem")) - ("city" in n)
-    for o, rp, br in places:
-        if br is None:
-            br = get(f"{o}/{rp}").get("default_branch", "main")
-        tree = get(f"{o}/{rp}/git/trees/{br}", recursive=1).get("tree", [])
-        paths = [t["path"] for t in tree if t.get("type") == "blob"]
-        cand = sorted((p_ for p_ in paths if score(p_) >= 1), key=score, reverse=True)
-        print(f"[відключення] {o}/{rp}@{br}: знайдено {cand[:5]}")
-        if cand:
-            return f"https://raw.githubusercontent.com/{o}/{rp}/{br}/{cand[0]}"
-    raise RuntimeError("файл Київщини не знайдено в жодній гілці")
+SLOT2HOUR = {(0, 0): "yes", (1, 1): "no", (1, 0): "first", (0, 1): "second",
+             (2, 2): "maybe", (2, 0): "mfirst", (0, 2): "msecond", (1, 2): "no", (2, 1): "no"}
 
 
 def get_outages(oc: dict, now: datetime) -> tuple[dict, str]:
-    """→ ({"2026-10-07": {"1.1": "15:00–17:30", "1.2": ""}}, "07.10.2026 11:43"). Порожній рядок — без відключень."""
+    """→ ({"2026-12-05": {"1.1": "09:30–11:30, …", "1.2": ""}}, "05.12.2026 09:22"). Порожній рядок — без відключень.
+    Джерело: zkolesnyk/dtek-schedule — графік ДТЕК КРЕМ у JSON (оновлюється кожні 15 хв).
+    Формат: days → {дата: {черга: [48 пів годин: 0 світло, 1 відключення, 2 можливе]}}."""
     r = HTTP.get(oc["url"], timeout=TIMEOUT)
-    if r.status_code == 404:
-        # автор проєкту перейменував файл — шукаємо новий у папці data/ через GitHub API
-        url = find_outage_file(oc["url"])
-        print(f"[відключення] файл переїхав, беру {url} — оновіть outages.url у config.json")
-        r = HTTP.get(url, timeout=TIMEOUT)
     r.raise_for_status()
     d = r.json()
-    checked = _parse_dt(d.get("lastUpdated"))
+    checked = _parse_dt(d.get("fetched_at"))
     if not checked or now - checked.astimezone(TZ) > timedelta(hours=oc.get("max_age_hours", 6)):
-        raise RuntimeError(f"дані застарілі (остання перевірка {d.get('lastUpdated')})")
-    fact = d.get("fact") or {}
+        raise RuntimeError(f"дані застарілі (остання перевірка {d.get('fetched_at')})")
+    OUT_NOTICE["text"] = d.get("notice") or ""            # оголошення ДТЕК (екстрені відключення тощо)
     days = {}
-    for ts, groups in (fact.get("data") or {}).items():
-        day = datetime.fromtimestamp(int(ts), TZ).date().isoformat()
-        days[day] = {q.replace("GPV", ""): _out_line(h) for q, h in sorted(groups.items())}
-        OUT_RAW[day] = {q.replace("GPV", ""): h for q, h in groups.items()}
-    return days, str(fact.get("update") or "")
+    for day, groups in (d.get("days") or {}).items():
+        raw = {}
+        for q, slots in groups.items():
+            raw[q] = {str(h + 1): SLOT2HOUR.get((int(slots[2 * h]), int(slots[2 * h + 1])), "no") for h in range(24)}
+        OUT_RAW[day] = raw
+        days[day] = {q: _out_line(raw[q]) for q in sorted(raw, key=lambda x: [int(n) for n in x.split(".")])}
+    return days, str(d.get("dtek_updated") or "")
 
 
 def build_outages(d: date, now: datetime, sched: dict, upd: str, prev: dict | None = None) -> str:

@@ -302,7 +302,7 @@
   },
   "outages": {
     "enabled": true,
-    "url": "https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data/kyiv-region.json",
+    "url": "https://raw.githubusercontent.com/zkolesnyk/dtek-schedule/data/schedule.json",
     "max_age_hours": 6,
     "from_hour": 6,
     "to_hour": 23,
