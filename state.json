@@ -32,7 +32,7 @@
       "Газ": 59.4
     }
   },
-  "last_fuel": "2026-12-04",
+  "last_fuel": "2026-12-05",
   "last_cinema": "2026-12-04",
   "laws_seen": [
     "1244-2026-п",
@@ -211,7 +211,7 @@
   "last_fuel_post": "2026-12-04",
   "last_weekly": "2026-W49",
   "fuel_sources": {
-    "date": "2026-12-04",
+    "date": "2026-12-05",
     "src": {
       "OKKO": "site",
       "KLO": "site",
