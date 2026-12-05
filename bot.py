@@ -1098,9 +1098,34 @@ def _light(v: str) -> str:
 OUT_RAW: dict = {}          # сирі дані по годинах (для картинки), заповнює get_outages
 
 
+def find_outage_file(old_url: str) -> str:
+    """Знайти файл Київської області в data/ репозиторію outage-data-ua (після перейменування)."""
+    m = re.search(r"githubusercontent\.com/([^/]+)/([^/]+)/([^/]+)/(.*)/[^/]+$", old_url)
+    owner, repo, branch, folder = m.groups()
+    r = HTTP.get(f"https://api.github.com/repos/{owner}/{repo}/contents/{folder}", params={"ref": branch},
+                 headers={"Accept": "application/vnd.github+json"}, timeout=TIMEOUT)
+    r.raise_for_status()
+    names = [f["name"] for f in r.json() if f.get("type") == "file"]
+    print(f"[відключення] файли в {folder}/: {', '.join(names)}")
+    def score(n):
+        n = n.lower()
+        if not n.endswith(".json") or "kiev" not in n and "kyiv" not in n:
+            return -1
+        return 2 * any(w in n for w in ("region", "oblast", "obl", "kyivska", "kyiv-reg", "krem")) - ("city" in n)
+    best = max(names, key=score, default=None)
+    if not best or score(best) < 1:
+        raise RuntimeError(f"не знайшов файл Київщини серед: {', '.join(names)}")
+    return f"https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{folder}/{best}"
+
+
 def get_outages(oc: dict, now: datetime) -> tuple[dict, str]:
     """→ ({"2026-10-07": {"1.1": "15:00–17:30", "1.2": ""}}, "07.10.2026 11:43"). Порожній рядок — без відключень."""
     r = HTTP.get(oc["url"], timeout=TIMEOUT)
+    if r.status_code == 404:
+        # автор проєкту перейменував файл — шукаємо новий у папці data/ через GitHub API
+        url = find_outage_file(oc["url"])
+        print(f"[відключення] файл переїхав, беру {url} — оновіть outages.url у config.json")
+        r = HTTP.get(url, timeout=TIMEOUT)
     r.raise_for_status()
     d = r.json()
     checked = _parse_dt(d.get("lastUpdated"))
