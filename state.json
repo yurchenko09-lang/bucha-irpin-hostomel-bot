@@ -284,7 +284,7 @@
     "errs": [
       "WOG: Expecting value: line 1 column 1 (char 0)",
       "UPG: на сайті знайдено замало цін {}",
-      "KLO: HTTPSConnectionPool(host='www.klo.ua', port=443): Max retries exceeded with url: / (Caused by ConnectTimeoutError(<HTTPSConnection(host='www.klo.ua', port=443) at 0x7fbc9307b920>, 'Connection to www.klo.ua timed out. (connect timeout=20)'))"
+      "KLO: HTTPSConnectionPool(host='www.klo.ua', port=443): Max retries exceeded with url: / (Caused by ConnectTimeoutError(<HTTPSConnection(host='www.klo.ua', port=443) at 0x7fc32d69af60>, 'Connection to www.klo.ua timed out. (connect timeout=20)'))"
     ]
   },
   "posts_log": {
