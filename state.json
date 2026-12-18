@@ -276,14 +276,15 @@
     "date": "2026-12-18",
     "src": {
       "OKKO": "site",
-      "KLO": "site",
       "WOG": "minfin",
       "UPG": "minfin",
+      "KLO": "minfin",
       "Укрнафта": "minfin"
     },
     "errs": [
       "WOG: Expecting value: line 1 column 1 (char 0)",
-      "UPG: на сайті знайдено замало цін {}"
+      "UPG: на сайті знайдено замало цін {}",
+      "KLO: HTTPSConnectionPool(host='www.klo.ua', port=443): Max retries exceeded with url: / (Caused by ConnectTimeoutError(<HTTPSConnection(host='www.klo.ua', port=443) at 0x7fbc9307b920>, 'Connection to www.klo.ua timed out. (connect timeout=20)'))"
     ]
   },
   "posts_log": {
@@ -292,11 +293,11 @@
       "ранковий пост": "07:00",
       "відключення": "17:01",
       "кіно": "10:00",
-      "пальне": "13:30",
+      "пальне": "19:01",
       "рецепт": "18:01"
     }
   },
-  "last_fuel_evening": "2026-12-17",
+  "last_fuel_evening": "2026-12-18",
   "outages": {
     "2026-12-18": {
       "1.1": "00:00–01:00, 07:30–15:00, 18:30–23:00",
