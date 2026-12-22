@@ -32,7 +32,7 @@
       "Газ": 57.4
     }
   },
-  "last_fuel": "2026-12-21",
+  "last_fuel": "2026-12-22",
   "last_cinema": "2026-12-21",
   "laws_seen": [
     "z1198-26",
@@ -273,7 +273,7 @@
   "last_fuel_post": "2026-12-21",
   "last_weekly": "2026-W52",
   "fuel_sources": {
-    "date": "2026-12-21",
+    "date": "2026-12-22",
     "src": {
       "OKKO": "site",
       "WOG": "minfin",
@@ -284,14 +284,14 @@
     "errs": [
       "WOG: Expecting value: line 1 column 1 (char 0)",
       "UPG: на сайті знайдено замало цін {}",
-      "KLO: HTTPSConnectionPool(host='www.klo.ua', port=443): Max retries exceeded with url: / (Caused by ConnectTimeoutError(<HTTPSConnection(host='www.klo.ua', port=443) at 0x7f4d8707af00>, 'Connection to www.klo.ua timed out. (connect timeout=20)'))"
+      "KLO: HTTPSConnectionPool(host='www.klo.ua', port=443): Max retries exceeded with url: / (Caused by ConnectTimeoutError(<HTTPSConnection(host='www.klo.ua', port=443) at 0x7f5b55e0ebd0>, 'Connection to www.klo.ua timed out. (connect timeout=20)'))"
     ]
   },
   "posts_log": {
     "date": "2026-12-22",
     "items": {
       "ранковий пост": "07:01",
-      "відключення": "08:01"
+      "відключення": "09:01"
     }
   },
   "last_fuel_evening": "2026-12-21",
@@ -300,9 +300,9 @@
       "1.1": "00:00–00:30, 15:30–22:00",
       "1.2": "00:00–00:30, 08:00–10:30, 16:30–22:00",
       "2.1": "06:30–10:30, 16:30–21:00",
-      "2.2": "09:00–13:30, 17:30–21:00",
-      "3.1": "00:00–02:00, 09:00–16:00, 20:30–24:00",
-      "3.2": "00:00–02:00, 09:00–13:30, 20:30–24:00",
+      "2.2": "10:00–13:30, 17:30–21:00",
+      "3.1": "00:00–02:00, 10:00–16:00, 20:30–24:00",
+      "3.2": "00:00–02:00, 10:00–13:30, 20:30–24:00",
       "4.1": "00:00–00:30, 10:00–17:00, 20:30–22:30",
       "4.2": "00:00–00:30, 10:00–17:00, 22:00–24:00",
       "5.1": "14:00–21:00",
