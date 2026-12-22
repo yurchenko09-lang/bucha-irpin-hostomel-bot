@@ -276,14 +276,15 @@
     "date": "2026-12-22",
     "src": {
       "OKKO": "site",
-      "KLO": "site",
       "WOG": "minfin",
       "UPG": "minfin",
+      "KLO": "minfin",
       "Укрнафта": "minfin"
     },
     "errs": [
       "WOG: Expecting value: line 1 column 1 (char 0)",
-      "UPG: на сайті знайдено замало цін {}"
+      "UPG: на сайті знайдено замало цін {}",
+      "KLO: HTTPSConnectionPool(host='www.klo.ua', port=443): Max retries exceeded with url: / (Caused by ConnectTimeoutError(<HTTPSConnection(host='www.klo.ua', port=443) at 0x7f8e3f502f60>, 'Connection to www.klo.ua timed out. (connect timeout=20)'))"
     ]
   },
   "posts_log": {
