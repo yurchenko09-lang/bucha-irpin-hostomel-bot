@@ -32,7 +32,7 @@
       "Газ": 57.4
     }
   },
-  "last_fuel": "2026-12-22",
+  "last_fuel": "2026-12-23",
   "last_cinema": "2026-12-22",
   "laws_seen": [
     "z1198-26",
@@ -273,17 +273,19 @@
   "last_fuel_post": "2026-12-22",
   "last_weekly": "2026-W52",
   "fuel_sources": {
-    "date": "2026-12-22",
+    "date": "2026-12-23",
     "src": {
-      "OKKO": "site",
-      "KLO": "site",
       "WOG": "minfin",
+      "OKKO": "minfin",
       "UPG": "minfin",
+      "KLO": "minfin",
       "Укрнафта": "minfin"
     },
     "errs": [
       "WOG: Expecting value: line 1 column 1 (char 0)",
-      "UPG: на сайті знайдено замало цін {}"
+      "OKKO: Expecting value: line 1 column 1 (char 0)",
+      "UPG: на сайті знайдено замало цін {}",
+      "KLO: HTTPSConnectionPool(host='www.klo.ua', port=443): Max retries exceeded with url: / (Caused by ConnectTimeoutError(<HTTPSConnection(host='www.klo.ua', port=443) at 0x7fd1e94f2480>, 'Connection to www.klo.ua timed out. (connect timeout=20)'))"
     ]
   },
   "posts_log": {
