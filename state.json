@@ -275,7 +275,7 @@
       "Газ": 45.5
     }
   },
-  "last_fuel_post": "2026-12-25",
+  "last_fuel_post": "2026-12-26",
   "last_weekly": "2026-W52",
   "fuel_sources": {
     "date": "2026-12-26",
@@ -289,7 +289,7 @@
     "errs": [
       "WOG: Expecting value: line 1 column 1 (char 0)",
       "UPG: на сайті знайдено замало цін {}",
-      "KLO: HTTPSConnectionPool(host='www.klo.ua', port=443): Max retries exceeded with url: / (Caused by ConnectTimeoutError(<HTTPSConnection(host='www.klo.ua', port=443) at 0x7f5506af6a50>, 'Connection to www.klo.ua timed out. (connect timeout=20)'))"
+      "KLO: HTTPSConnectionPool(host='www.klo.ua', port=443): Max retries exceeded with url: / (Caused by ConnectTimeoutError(<HTTPSConnection(host='www.klo.ua', port=443) at 0x7f14e67ff1a0>, 'Connection to www.klo.ua timed out. (connect timeout=20)'))"
     ]
   },
   "posts_log": {
@@ -298,10 +298,11 @@
       "ранковий пост": "07:01",
       "відключення": "18:31",
       "кіно": "10:00",
-      "тост": "17:00"
+      "тост": "17:00",
+      "пальне": "19:01"
     }
   },
-  "last_fuel_evening": "2026-12-25",
+  "last_fuel_evening": "2026-12-26",
   "outages": {
     "2026-12-26": {
       "1.1": "06:00–10:00, 17:00–21:30",
