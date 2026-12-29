@@ -280,15 +280,14 @@
   "fuel_sources": {
     "date": "2026-12-29",
     "src": {
+      "OKKO": "site",
       "KLO": "site",
       "WOG": "minfin",
-      "OKKO": "minfin",
       "UPG": "minfin",
       "Укрнафта": "minfin"
     },
     "errs": [
       "WOG: Expecting value: line 1 column 1 (char 0)",
-      "OKKO: Expecting value: line 1 column 1 (char 0)",
       "UPG: на сайті знайдено замало цін {}"
     ]
   },
@@ -298,7 +297,8 @@
       "ранковий пост": "07:00",
       "відключення": "11:01",
       "кіно": "10:01",
-      "пальне": "14:00"
+      "пальне": "14:00",
+      "рецепт": "18:01"
     }
   },
   "last_fuel_evening": "2026-12-28",
@@ -382,8 +382,9 @@
     3,
     4,
     5,
-    6
+    6,
+    7
   ],
-  "last_recipe": "2026-12-25",
-  "last_recipe_hot": true
+  "last_recipe": "2026-12-29",
+  "last_recipe_hot": false
 }
