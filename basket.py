@@ -57,12 +57,13 @@ ZAKAZ_CATS = re.compile(r"м.ясо|риба|морепродукт|молоч|�
 LOOKALIKE = str.maketrans("aceiopxyAСEIOPXKMHTB", "асеіорхуАСЕІОРХКМНТВ")
 # Делікатесні сири — це не «кошик», а свято; їх не беремо.
 EXOTIC = re.compile(r"раклет|горгонзол|маскарпон|\bбри\b|камамбер|пармезан|рокфор|дор блю|бурат|фета|халумі|чеддер|"
-                    r"фует|сальчічон|хамон|прошуто|ікра червона|ікра лосос", re.I)
+                    r"фует|сальчічон|хамон|прошуто|ікра червона|ікра лосос|gorgonzol|mascarpon|raclette|\bbrie\b|camembert|"
+                    r"parmesan|parmigiano|roquefort|\bfeta\b|cheddar|burrata|halloumi|jamon|prosciutto", re.I)
 
 
 def classify(title: str) -> str | None:
     t = title.translate(LOOKALIKE)
-    if EXCLUDE.search(t) or EXOTIC.search(t):
+    if EXCLUDE.search(t) or EXOTIC.search(t) or EXOTIC.search(title) or EXCLUDE.search(title):
         return None
     best = None                       # перемагає група, слово якої стоїть у назві найраніше
     for k, _e, _t, rx in GROUP_RE:
@@ -232,7 +233,8 @@ def build(sel: dict[str, list[dict]], now: datetime, chains: list[str]) -> str:
                   "Novus, Auchan, METRO — за даними zakaz.ua (київські магазини).",
               "", "📤 <i>Перешліть у сімейний чат — хай теж заощадять.</i>"]
     text = "\n".join(lines)
-    if len(text) > 4000 and any(len(v) > 1 for v in sel.values()):   # ліміт Telegram — скорочуємо найдовшу групу
+    visible = len(html.unescape(re.sub(r"<[^>]+>", "", text)))   # Telegram рахує текст без розмітки й посилань
+    if visible > 4000 and any(len(v) > 1 for v in sel.values()):   # ліміт Telegram — скорочуємо найдовшу групу
         k = max(sel, key=lambda g: len(sel[g]))
         return build({**sel, k: sel[k][:-1]}, now, chains)
     return text
