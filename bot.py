@@ -1126,18 +1126,11 @@ def _from_zkolesnyk(oc: dict, now: datetime) -> tuple[dict, str, str]:
     return raw, str(d.get("dtek_updated") or ""), d.get("notice") or ""
 
 
-def _from_dtek_site() -> tuple[dict, str, str]:
-    import dtek_scrape
-    r = dtek_scrape.scrape()
-    return _days_from_fact(r["fact"]), str(r["fact"].get("update") or ""), r.get("notice") or ""
-
-
 def get_outages(oc: dict, now: datetime) -> tuple[dict, str]:
     """→ ({"2026-12-05": {"1.1": "09:30–11:30, …", "1.2": ""}}, "05.12.2026 09:22"). Порожній рядок — без відключень.
-    Джерела по черзі: 1) zkolesnyk/dtek-schedule (готовий JSON); 2) якщо він недоступний або застарів —
-    самі відкриваємо сайт ДТЕК справжнім браузером (dtek_scrape.py)."""
+    Джерело: zkolesnyk/dtek-schedule (готовий JSON)."""
     errs = []
-    for name, fn in (("zkolesnyk", lambda: _from_zkolesnyk(oc, now)), ("сайт ДТЕК", _from_dtek_site)):
+    for name, fn in (("zkolesnyk", lambda: _from_zkolesnyk(oc, now)),):
         try:
             raw, upd, notice = fn()
             if not raw:
