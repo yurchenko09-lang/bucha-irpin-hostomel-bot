@@ -1054,8 +1054,8 @@ def run_fuel(state: dict, now: datetime) -> None:
 
 
 # ───────────────────────────── графіки відключень ─────────────────────────────
-# Дані ДТЕК Київські регіональні електромережі у готовому вигляді (проєкт outage-data-ua на GitHub
-# знімає їх з офіційного сайту). Графік однаковий для всієї області й залежить від черги за адресою.
+# Дані ДТЕК Київські регіональні електромережі у готовому вигляді з відкритих джерел
+# (Світлобот, hasshowl, zkolesnyk). Графік однаковий для всієї області й залежить від черги за адресою.
 
 OUT_OFF = {"no": (0, 60), "first": (0, 30), "second": (30, 60)}
 OUT_MAYBE = {"maybe": (0, 60), "mfirst": (0, 30), "msecond": (30, 60)}
@@ -1126,11 +1126,60 @@ def _from_zkolesnyk(oc: dict, now: datetime) -> tuple[dict, str, str]:
     return raw, str(d.get("dtek_updated") or ""), d.get("notice") or ""
 
 
+SB_BASE = "https://raw.githubusercontent.com/Svitlobot-official/timetables/main/"
+SB_SLOT = {0: "yes", 1: "no", 2: "first", 3: "second"}
+OUT_SRC: dict = {"name": ""}   # звідки взято графік — для підпису (Світлобот вимагає згадки, CC BY 4.0)
+
+
+def _from_svitlobot(oc: dict, now: datetime) -> tuple[dict, str, str]:
+    """Відкриті дані Світлобота (CC BY 4.0): kyiv_oblast/<черга>.json, 24 години на день."""
+    region = oc.get("svitlobot_region", "kyiv_oblast")
+    idx = HTTP.get(SB_BASE + "index.json", timeout=TIMEOUT)
+    idx.raise_for_status()
+    files = [g["file"] for g in idx.json().get("groups", []) if g.get("region") == region]
+    if not files:
+        raise RuntimeError(f"немає регіону {region}")
+    raw, src_upd = {}, []
+    for f in files:
+        r = HTTP.get(SB_BASE + f, timeout=TIMEOUT)
+        r.raise_for_status()
+        g = r.json()
+        src_upd.append(g.get("source_updated_at") or g.get("updated_at") or "")
+        for day in g.get("days") or []:
+            sl = day.get("slots")
+            if sl and len(sl) == 24:
+                raw.setdefault(day["date"], {})[g["group"]] = {str(h + 1): SB_SLOT.get(int(v), "no") for h, v in enumerate(sl)}
+    today = now.date().isoformat()
+    if today not in raw:
+        raise RuntimeError("немає графіка на сьогодні")
+    raw = {d: q for d, q in raw.items() if d >= today}
+    last = max((x for x in src_upd if x), default="")
+    dt_ = _parse_dt(last)
+    upd = dt_.astimezone(TZ).strftime("%d.%m.%Y %H:%M") if dt_ else ""
+    return raw, upd, ""
+
+
+def _from_hasshowl(oc: dict, now: datetime) -> tuple[dict, str, str]:
+    """hasshowl/outage-schedules-ua — формат outage-data-ua (fact.data), один файл на область."""
+    r = HTTP.get(oc.get("hasshowl_url", "https://raw.githubusercontent.com/hasshowl/outage-schedules-ua/data/kyiv-region.json"),
+                 timeout=TIMEOUT)
+    r.raise_for_status()
+    d = r.json()
+    raw = _days_from_fact(d.get("fact") or {})
+    today = now.date().isoformat()
+    if today not in raw:
+        raise RuntimeError("немає графіка на сьогодні")
+    raw = {k: v for k, v in raw.items() if k >= today}
+    return raw, str((d.get("fact") or {}).get("update") or ""), ""
+
+
 def get_outages(oc: dict, now: datetime) -> tuple[dict, str]:
     """→ ({"2026-12-05": {"1.1": "09:30–11:30, …", "1.2": ""}}, "05.12.2026 09:22"). Порожній рядок — без відключень.
-    Джерело: zkolesnyk/dtek-schedule (готовий JSON)."""
+    Джерела по черзі: Світлобот (відкриті дані) → hasshowl → zkolesnyk."""
     errs = []
-    for name, fn in (("zkolesnyk", lambda: _from_zkolesnyk(oc, now)),):
+    for name, fn in (("Світлобот", lambda: _from_svitlobot(oc, now)),
+                     ("hasshowl", lambda: _from_hasshowl(oc, now)),
+                     ("zkolesnyk", lambda: _from_zkolesnyk(oc, now))):
         try:
             raw, upd, notice = fn()
             if not raw:
@@ -1142,6 +1191,7 @@ def get_outages(oc: dict, now: datetime) -> tuple[dict, str]:
             print(f"[відключення] {name} не спрацював: {e}")
     else:
         raise RuntimeError("; ".join(errs))
+    OUT_SRC["name"] = name
     OUT_NOTICE["text"] = notice
     days = {}
     for day, qs in raw.items():
@@ -1169,7 +1219,8 @@ def build_outages(d: date, now: datetime, sched: dict, upd: str, prev: dict | No
             rows.append(f"<code>{q}</code>  {_light(v)}{hours}")
         rows += ["", "<b>Жирним</b> — черги, для яких години змінились."]
     foot = "Буча · Ірпінь · Гостомель — графік за чергами однаковий для всієї області.\n"
-    foot += f"Дані ДТЕК{', оновлено ' + upd[:16] if upd else ''}. Свою чергу шукайте за адресою на " \
+    via = " (через <a href=\"https://svitlobot.in.ua\">Світлобот</a>)" if OUT_SRC.get("name") == "Світлобот" else ""
+    foot += f"Дані ДТЕК{via}{', оновлено ' + upd[:16] if upd else ''}. Свою чергу шукайте за адресою на " \
             f"<a href=\"https://www.dtek-krem.com.ua/ua/shutdowns\">сайті ДТЕК</a>."
     return head + ("\n\n" + "\n".join(rows) if rows else "") + "\n\n" + foot
 
@@ -1184,7 +1235,8 @@ def send_outages(d: date, now: datetime, sched: dict, upd: str, prev: dict | Non
     import outage_card
     changed = {q for q, v in sched.items() if prev is not None and prev.get(q, "") != v}
     title = "Графік відключень змінено" if prev is not None else "Графік відключень"
-    png = outage_card.render(d, raw, title, upd, changed, CFG["area_name"])
+    png = outage_card.render(d, raw, title, upd, changed, CFG["area_name"],
+                             via="Світлобот" if OUT_SRC.get("name") == "Світлобот" else "")
     # під картинкою — лише заголовок і рядок про дані: усі години вже на картинці.
     # Щоб повернути повний список годин у підписі — config.json → outages → "caption": "full"
     if CFG["outages"].get("caption", "short") != "full" or len(text) > 1000:   # ліміт підпису — 1024 символи

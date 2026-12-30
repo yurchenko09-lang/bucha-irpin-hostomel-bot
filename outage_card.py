@@ -38,7 +38,7 @@ def _hm(m: int) -> str:
 
 
 def render(d: date, raw: dict, title: str, updated: str = "", changed: set | None = None,
-           area: str = "Буча · Ірпінь · Гостомель") -> bytes:
+           area: str = "Буча · Ірпінь · Гостомель", via: str = "") -> bytes:
     """raw: {"1.1": {"1": "yes", ..., "24": "no"}, ...} — як у даних ДТЕК."""
     changed = changed or set()
     queues = sorted(raw, key=lambda q: [int(x) for x in q.split(".")])
@@ -165,7 +165,7 @@ def render(d: date, raw: dict, title: str, updated: str = "", changed: set | Non
         dr.text((x + 40, y + 13), t, font=f_l, fill=INK, anchor="lm")
         x += w
     y += 52
-    foot = "Дані ДТЕК" + (f" · оновлено {updated[:16]}" if updated else "") + " · свою чергу шукайте на сайті ДТЕК"
+    foot = "Дані ДТЕК" + (f" (через {via})" if via else "") + (f" · оновлено {updated[:16]}" if updated else "") + " · свою чергу шукайте на сайті ДТЕК"
     dr.text((W // 2, y), foot, font=_font("Montserrat.ttf", 20, "Medium"), fill=MUTED, anchor="mm")
 
     buf = io.BytesIO()
