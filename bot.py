@@ -1449,6 +1449,26 @@ def run_toasts(state: dict, now: datetime) -> None:
     print(f"✓ тост №{t['id']}")
 
 
+# ───────────────────── кошик тижня ─────────────────────
+
+def run_basket(state: dict, now: datetime) -> None:
+    import basket
+    bc = CFG["basket"]
+    items, status = basket.collect(bc)
+    for ch, st in status.items():
+        print(f"[кошик] {ch}: {st}")
+    sel = basket.pick(items, bc)
+    chains = [c for c in ["АТБ", *bc.get("zakaz_stores", {})] if any(x["chain"] == c for v in sel.values() for x in v)]
+    if sum(len(v) for v in sel.values()) < bc.get("min_items", 8):
+        raise RuntimeError(f"замало товарів для поста ({sum(len(v) for v in sel.values())})")
+    send(basket.build(sel, now, chains))
+    if not FORCE:
+        state["last_basket"] = now.date().isoformat()
+        if not DRY_RUN:
+            mark_posted(state, "кошик", now)
+    print(f"✓ кошик тижня: {', '.join(f'{k} {len(v)}' for k, v in sel.items())}")
+
+
 # ───────────────────── укази й постанови ─────────────────────
 
 def _walk_records(obj, out):
@@ -1846,6 +1866,17 @@ def main() -> int:
         except Exception as e:
             errors += 1
             err("тост", e)
+
+    # 6е. Кошик тижня (п'ятниця)
+    bk_ = CFG.get("basket", {})
+    due = (not FORCE and bk_.get("enabled") and now.weekday() == bk_.get("weekday", 4)
+           and bk_["hour"] <= now.hour < bk_.get("latest_hour", 21) and state.get("last_basket") != today)
+    if FORCE == "basket" or due:
+        try:
+            run_basket(state, now)
+        except Exception as e:
+            errors += 1
+            err("кошик", e)
 
     # 7. Укази й постанови (щотижневий дайджест)
     lc = CFG.get("laws", {})
