@@ -367,7 +367,8 @@
     "latest_hour": 21,
     "min_discount": 10,
     "per_group": 4,
-    "max_per_chain": 2,
+    "max_per_chain": 1,
+    "min_days_left": 2,
     "min_items": 8,
     "atb_max_pages": 30,
     "zakaz_stores": {"Novus": "48201029", "Auchan": "48246401", "METRO": "48215610"}

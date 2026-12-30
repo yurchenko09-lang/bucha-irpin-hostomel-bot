@@ -30,7 +30,7 @@ GROUPS = [
     ("meat", "🥩", "М'ясо й птиця",
      r"свинин|ялович|теляч|курк|кур[яи]ч|курч|бройлер|індич|індик|качк|качин|гуск|кролик|фарш|стегн|гоміл|крил|"
      r"ребр|шашлик|ошийок|лопатк|окіст|вирізк|печінк|серц|шлунк|тушк|відбивн|стейк|біфштекс|котлет|фрикадел|голяшк|"
-     r"бедро|стегно|грудк|філе"),
+     r"бедро|стегно|грудк|філе кур|філе індич|куряче філе|філе свин"),
     ("grocery", "🌾", "Бакалія",
      r"гречк|гречан|\bрис\b|пшон|вівсян|пластівц|макарон|спагет|вермішел|борошн|цукор|олія|крупа|горох|квасол|"
      r"сочевиц|булгур|кускус|манн|перлов|ячн"),
@@ -43,7 +43,7 @@ GROUP_RE = [(k, e, t, re.compile(rx, re.I)) for k, e, t, rx in GROUPS]
 # Що точно не продукт кошика, навіть якщо в назві є «курка» чи «сир».
 EXCLUDE = re.compile(
     r"корм|для кот|для собак|для тварин|котів|собак|чипс|снек|сухарик|крекер|соус|кетчуп|майонез|приправ|бульйон|"
-    r"шоколад|цукерк|печиво|торт|тістечк|морозив|вафл|батончик|мило|шампун|\bгель|крем для|зубн|пральн|порошок|"
+    r"нагетс|оливков|сушен|сухофрукт|кубик|кранчі|пастил|смузі|джем|варення|шоколад|цукерк|печиво|торт|тістечк|морозив|вафл|батончик|мило|шампун|\bгель|крем для|зубн|пральн|порошок|"
     r"дитяч|пюре дит|\bчай|\bкава|сік|нектар|напій|вода|пиво|вино|горілк|лікер|ром |віскі|коньяк|пельмен|вареник|піц|"
     r"бургер|сендвіч|ролл|суші|салат з|салат «|закуск|снеки|ароматиз|жуйк|попкорн|насіння|горіх|сухофрукт",
     re.I)
@@ -53,13 +53,23 @@ CHAIN_URL = {"АТБ": "https://www.atbmarket.com/promo/economy", "Novus": "http
 ZAKAZ_CATS = re.compile(r"м.ясо|риба|морепродукт|молоч|яйц|бакалі|фрукт|овоч", re.I)
 
 
+# Латинські літери-«двійники» в назвах (Нaпій з латинською a) — замінюємо на кириличні перед перевіркою.
+LOOKALIKE = str.maketrans("aceiopxyAСEIOPXKMHTB", "асеіорхуАСЕІОРХКМНТВ")
+# Делікатесні сири — це не «кошик», а свято; їх не беремо.
+EXOTIC = re.compile(r"раклет|горгонзол|маскарпон|\bбри\b|камамбер|пармезан|рокфор|дор блю|бурат|фета|халумі|чеддер|"
+                    r"фует|сальчічон|хамон|прошуто|ікра червона|ікра лосос", re.I)
+
+
 def classify(title: str) -> str | None:
-    if EXCLUDE.search(title):
+    t = title.translate(LOOKALIKE)
+    if EXCLUDE.search(t) or EXOTIC.search(t):
         return None
+    best = None                       # перемагає група, слово якої стоїть у назві найраніше
     for k, _e, _t, rx in GROUP_RE:
-        if rx.search(title):
-            return k
-    return None
+        m = rx.search(t)
+        if m and (best is None or m.start() < best[0]):
+            best = (m.start(), k)
+    return best[1] if best else None
 
 
 # ───────────── АТБ ─────────────
@@ -160,15 +170,30 @@ def collect(cfg: dict) -> tuple[list[dict], dict]:
     return items, status
 
 
-def pick(items: list[dict], cfg: dict) -> dict[str, list[dict]]:
-    """По кожній групі — найбільші знижки, не більше max_per_chain від однієї мережі, без дублів назв."""
-    min_pct, per_group, per_chain = cfg.get("min_discount", 10), cfg.get("per_group", 4), cfg.get("max_per_chain", 2)
+def _days_left(till: str, today: date) -> int:
+    if not till:
+        return 99
+    d, m = int(till[:2]), int(till[3:5])
+    y = today.year + (1 if m < today.month - 6 else 0)
+    try:
+        return (date(y, m, d) - today).days
+    except ValueError:
+        return 99
+
+
+def pick(items: list[dict], cfg: dict, today: date | None = None) -> dict[str, list[dict]]:
+    """По кожній групі — найбільші знижки, не більше max_per_chain від однієї мережі, без дублів назв,
+    лише акції, що діють ще min_days_left днів (щоб встигнути на вихідних)."""
+    min_pct, per_group, per_chain = cfg.get("min_discount", 10), cfg.get("per_group", 4), cfg.get("max_per_chain", 1)
+    today = today or date.today()
+    min_left = cfg.get("min_days_left", 2)
     out = {}
     for k, *_ in GROUPS:
-        cand = sorted((x for x in items if x["group"] == k and x["pct"] >= min_pct), key=lambda x: (-x["pct"], x["price"]))
+        cand = sorted((x for x in items if x["group"] == k and x["pct"] >= min_pct
+                       and _days_left(x["till"], today) >= min_left), key=lambda x: (-x["pct"], x["price"]))
         chosen, by_chain, names = [], {}, set()
         for x in cand:
-            key = re.sub(r"[^а-яіїєґa-z]", "", x["title"].lower())[:22]
+            key = re.sub(r"[^а-яіїєґa-z]", "", x["title"].lower())[:12]
             if key in names or by_chain.get(x["chain"], 0) >= per_chain:
                 continue
             chosen.append(x)

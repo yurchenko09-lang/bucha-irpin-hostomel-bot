@@ -1457,7 +1457,7 @@ def run_basket(state: dict, now: datetime) -> None:
     items, status = basket.collect(bc)
     for ch, st in status.items():
         print(f"[кошик] {ch}: {st}")
-    sel = basket.pick(items, bc)
+    sel = basket.pick(items, bc, now.date())
     chains = [c for c in ["АТБ", *bc.get("zakaz_stores", {})] if any(x["chain"] == c for v in sel.values() for x in v)]
     if sum(len(v) for v in sel.values()) < bc.get("min_items", 8):
         raise RuntimeError(f"замало товарів для поста ({sum(len(v) for v in sel.values())})")
