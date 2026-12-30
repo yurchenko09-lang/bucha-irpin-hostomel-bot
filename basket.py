@@ -58,7 +58,7 @@ LOOKALIKE = str.maketrans("aceiopxyAСEIOPXKMHTB", "асеіорхуАСЕІОР
 # Делікатесні сири — це не «кошик», а свято; їх не беремо.
 EXOTIC = re.compile(r"раклет|горгонзол|маскарпон|\bбри\b|камамбер|пармезан|рокфор|дор блю|бурат|фета|халумі|чеддер|"
                     r"фует|сальчічон|хамон|прошуто|ікра червона|ікра лосос|gorgonzol|mascarpon|raclette|\bbrie\b|camembert|"
-                    r"parmesan|parmigiano|roquefort|\bfeta\b|cheddar|burrata|halloumi|jamon|prosciutto", re.I)
+                    r"parmesan|parmigiano|grana padano|roquefort|\bfeta\b|cheddar|burrata|halloumi|jamon|prosciutto", re.I)
 
 
 def classify(title: str) -> str | None:
