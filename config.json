@@ -343,7 +343,7 @@
     ]
   },
   "recipes": {
-    "enabled": true,
+    "enabled": false,
     "weekdays": [
       1,
       4
