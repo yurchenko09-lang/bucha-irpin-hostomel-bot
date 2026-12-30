@@ -1103,25 +1103,58 @@ SLOT2HOUR = {(0, 0): "yes", (1, 1): "no", (1, 0): "first", (0, 1): "second",
              (2, 2): "maybe", (2, 0): "mfirst", (0, 2): "msecond", (1, 2): "no", (2, 1): "no"}
 
 
-def get_outages(oc: dict, now: datetime) -> tuple[dict, str]:
-    """→ ({"2026-12-05": {"1.1": "09:30–11:30, …", "1.2": ""}}, "05.12.2026 09:22"). Порожній рядок — без відключень.
-    Джерело: zkolesnyk/dtek-schedule — графік ДТЕК КРЕМ у JSON (оновлюється кожні 15 хв).
-    Формат: days → {дата: {черга: [48 пів годин: 0 світло, 1 відключення, 2 можливе]}}."""
+def _days_from_fact(fact: dict) -> dict:
+    """DisconSchedule.fact (сайт ДТЕК) → {дата: {черга: {"1".."24": стан}}}."""
+    out = {}
+    for ts, groups in (fact.get("data") or {}).items():
+        day = datetime.fromtimestamp(int(ts), TZ).date().isoformat()
+        out[day] = {q.replace("GPV", ""): h for q, h in groups.items()}
+    return out
+
+
+def _from_zkolesnyk(oc: dict, now: datetime) -> tuple[dict, str, str]:
     r = HTTP.get(oc["url"], timeout=TIMEOUT)
     r.raise_for_status()
     d = r.json()
     checked = _parse_dt(d.get("fetched_at"))
     if not checked or now - checked.astimezone(TZ) > timedelta(hours=oc.get("max_age_hours", 6)):
         raise RuntimeError(f"дані застарілі (остання перевірка {d.get('fetched_at')})")
-    OUT_NOTICE["text"] = d.get("notice") or ""            # оголошення ДТЕК (екстрені відключення тощо)
-    days = {}
+    raw = {}
     for day, groups in (d.get("days") or {}).items():
-        raw = {}
-        for q, slots in groups.items():
-            raw[q] = {str(h + 1): SLOT2HOUR.get((int(slots[2 * h]), int(slots[2 * h + 1])), "no") for h in range(24)}
-        OUT_RAW[day] = raw
-        days[day] = {q: _out_line(raw[q]) for q in sorted(raw, key=lambda x: [int(n) for n in x.split(".")])}
-    return days, str(d.get("dtek_updated") or "")
+        raw[day] = {q: {str(h + 1): SLOT2HOUR.get((int(sl[2 * h]), int(sl[2 * h + 1])), "no") for h in range(24)}
+                    for q, sl in groups.items()}
+    return raw, str(d.get("dtek_updated") or ""), d.get("notice") or ""
+
+
+def _from_dtek_site() -> tuple[dict, str, str]:
+    import dtek_scrape
+    r = dtek_scrape.scrape()
+    return _days_from_fact(r["fact"]), str(r["fact"].get("update") or ""), r.get("notice") or ""
+
+
+def get_outages(oc: dict, now: datetime) -> tuple[dict, str]:
+    """→ ({"2026-12-05": {"1.1": "09:30–11:30, …", "1.2": ""}}, "05.12.2026 09:22"). Порожній рядок — без відключень.
+    Джерела по черзі: 1) zkolesnyk/dtek-schedule (готовий JSON); 2) якщо він недоступний або застарів —
+    самі відкриваємо сайт ДТЕК справжнім браузером (dtek_scrape.py)."""
+    errs = []
+    for name, fn in (("zkolesnyk", lambda: _from_zkolesnyk(oc, now)), ("сайт ДТЕК", _from_dtek_site)):
+        try:
+            raw, upd, notice = fn()
+            if not raw:
+                raise RuntimeError("порожньо")
+            print(f"[відключення] джерело: {name}, оновлено {upd}, дні: {', '.join(sorted(raw))}")
+            break
+        except Exception as e:
+            errs.append(f"{name}: {e}")
+            print(f"[відключення] {name} не спрацював: {e}")
+    else:
+        raise RuntimeError("; ".join(errs))
+    OUT_NOTICE["text"] = notice
+    days = {}
+    for day, qs in raw.items():
+        OUT_RAW[day] = qs
+        days[day] = {q: _out_line(qs[q]) for q in sorted(qs, key=lambda x: [int(n) for n in x.split(".")])}
+    return days, upd
 
 
 def build_outages(d: date, now: datetime, sched: dict, upd: str, prev: dict | None = None) -> str:
