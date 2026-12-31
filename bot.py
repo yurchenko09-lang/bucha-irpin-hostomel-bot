@@ -134,7 +134,8 @@ def send_photo(png: bytes, caption: str, name: str = "calendar_preview.png") -> 
         return
     r = HTTP.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto",
                   data={"chat_id": CHAT_ID, "caption": caption, "parse_mode": "HTML"},
-                  files={"photo": ("calendar.png", png, "image/png")}, timeout=60)
+                  files={"photo": (name, png, "image/jpeg" if name.lower().endswith((".jpg", ".jpeg")) else "image/png")},
+                  timeout=60)
     if not r.ok:
         raise RuntimeError(f"Telegram помилка {r.status_code}: {r.text[:300]}")
 
@@ -1710,6 +1711,23 @@ def main() -> int:
     state = load_state()
     print(f"Запуск {now:%Y-%m-%d %H:%M} ({CFG['timezone']}), dry_run={DRY_RUN}, force={FORCE or '-'}")
     errors = 0
+
+    # 0. Разові святкові пости (config.json → special_posts): у час «at» або впродовж window_hours після нього
+    for sp in CFG.get("special_posts", []):
+        at = datetime.fromisoformat(sp["at"]).replace(tzinfo=TZ)
+        done = set(state.get("special_done") or [])
+        if FORCE == "special" or (not FORCE and sp["id"] not in done
+                                  and at <= now < at + timedelta(hours=sp.get("window_hours", 3))):
+            try:
+                img = (BASE / sp["image"]).read_bytes()
+                send_photo(img, sp["caption"], name=Path(sp["image"]).name)
+                if not FORCE and not DRY_RUN:
+                    state["special_done"] = sorted(done | {sp["id"]})
+                    mark_posted(state, "святковий пост", now)
+                print(f"✓ святковий пост {sp['id']}")
+            except Exception as e:
+                errors += 1
+                err("святковий пост", e)
 
     # 1. Ранковий пост
     m = CFG["morning"]
